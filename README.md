@@ -11,7 +11,7 @@
 <sup>†</sup> Corresponding Author
 
 [![arXiv](https://img.shields.io/badge/arXiv-2509.19916-b31b1b.svg)](https://arxiv.org/abs/2509.19916)
-[![ICRA](https://img.shields.io/badge/ICRA-2026-blue.svg)(https://ieeexplore.ieee.org/abstract/document/11696780)]
+[![ICRA](https://img.shields.io/badge/ICRA-2026-blue.svg)](https://ieeexplore.ieee.org/abstract/document/11696780)
 [![video](https://img.shields.io/badge/video-youtobe-333333.svg)](https://youtu.be/9uocwNIdUkU?feature=shared)
 
 </div>
