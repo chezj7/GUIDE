@@ -37,6 +37,7 @@ class Agent:
         self.regions_state = None
         self.unknown_centers = None
         self.confident_state = None
+        self.region_scores = None
 
         # node managers
         self.node_manager = node_manager
@@ -148,10 +149,11 @@ class Agent:
                                        self.updating_map_info,
                                        self.map_info,self.regions_state,
                                        self.unknown_centers
-                                       ,self.confident_state)
+                                       ,self.confident_state,
+                                       self.region_scores)
 
     def divide_map_into_regions(self, location, frontiers=None, mode=None):
-        self.regions, self.regions_state, self.unknown_centers, self.confident_state = get_map_into_regions(
+        self.regions, self.regions_state, self.unknown_centers, self.confident_state, self.region_scores = get_map_into_regions(
             self.map_info,
             location,
             block_size_in_cells=BLOCK_SIZE_IN_CELLS,
@@ -176,6 +178,9 @@ class Agent:
 
         current_index = self.current_index
         edge_mask = self.adjacent_matrix
+        if ENCODER_INCLUDE_PRED_EDGES:
+            # 论文 §IV-C：让预测/未知节点(type=2)的假设连边进入 Transformer attention
+            edge_mask = np.where(edge_mask == 2, 0, edge_mask)
         current_edge = self.neighbor_indices
         n_node = node_coords.shape[0]
 
@@ -288,6 +293,9 @@ class Agent:
         node_occupancy = self.occupancy.reshape(-1, 1)
         current_index = self.current_index
         edge_mask = self.adjacent_matrix
+        if ENCODER_INCLUDE_PRED_EDGES:
+            # 论文 §IV-C：让预测/未知节点(type=2)的假设连边进入 Transformer attention
+            edge_mask = np.where(edge_mask == 2, 0, edge_mask)
         current_edge = self.neighbor_indices
         n_node = node_coords.shape[0]
 

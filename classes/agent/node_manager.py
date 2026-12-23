@@ -1,6 +1,7 @@
 import time
 
 import numpy as np
+from collections import defaultdict
 
 from parameter import *
 from classes.utils import *
@@ -33,6 +34,11 @@ class NodeManager:
         key = (coords[0], coords[1])
         node = Node(coords, local_frontiers, extended_local_map_info,new_unknown_coords)
         node.is_unknown_node = 1
+        if ENABLE_UTILITY_EQ5:
+            # 论文 Eq.(5)：v ∈ Vu 时 u(v)=0
+            node.utility = 0
+            node.observable_frontiers = set()
+            node.need_update_neighbor = False
         self.nodes_dict.insert(point=key, data=node)
         return node
     
@@ -92,7 +98,7 @@ class NodeManager:
                     filtered_centers.add(tuple(nb_center))  # 转为tuple便于set操作
         return list(filtered_centers)
     
-    def update_graph(self, robot_location, frontiers, updating_map_info, map_info, regions_state,unknown_centers,confident_state):
+    def update_graph(self, robot_location, frontiers, updating_map_info, map_info, regions_state,unknown_centers,confident_state,region_scores=None):
         
         # Step 1: 获取自由节点（当前帧）
         self.clear_unknown_nodes()
@@ -160,6 +166,7 @@ class NodeManager:
         #         new_unknown_coords.append(c)
         # new_unknown_coords = filter_isolated_predicted_coords(new_unknown_coords)
         new_unknown_coords = []
+        raw_predicted_coords = []
         if ENABLE_PREDICTED_NODES:
             # === 只有启用时才调用 LaMa ===
             inpainted_image, mask_cropped = self.global_predictor.request_lama_prediction()
@@ -176,9 +183,13 @@ class NodeManager:
             wy = map_info.map_origin_y + self.idx2world_off_y + predicted_indices[:, 0] * NODE_RESOLUTION
             predicted_world = np.stack([wx, wy], axis=1)
             predicted_coords_rounded = [tuple(pt) for pt in np.unique(np.round(predicted_world, 2), axis=0)]
+            raw_predicted_coords = predicted_coords_rounded
 
             cs = np.asarray(confident_state, dtype=bool)
-            n_rows, n_cols = cs.shape
+            score_arr = None
+            if REGION_SCORE_FILTER_PRED and region_scores is not None:
+                score_arr = np.asarray(region_scores, dtype=float)
+            n_rows, n_cols = score_arr.shape if score_arr is not None else cs.shape
             for c in predicted_coords_rounded:
                 if self.check_node_exist_in_dict(c) is not None:
                     continue
@@ -186,7 +197,13 @@ class NodeManager:
                     row_idx, col_idx = get_region_index_from_point(map_info, c, block_size_in_cells=BLOCK_SIZE_IN_CELLS)
                 except Exception:
                     continue
-                if 0 <= row_idx < n_rows and 0 <= col_idx < n_cols and cs[row_idx, col_idx]:
+                if not (0 <= row_idx < n_rows and 0 <= col_idx < n_cols):
+                    continue
+                if score_arr is not None:
+                    # 论文 §IV-B.2：高分区保留预测，低分区丢弃（按 Eq.(3) 评分）
+                    if score_arr[row_idx, col_idx] >= REGION_SCORE_THRESHOLD:
+                        new_unknown_coords.append(c)
+                elif cs[row_idx, col_idx]:
                     new_unknown_coords.append(c)
 
             new_unknown_coords = filter_isolated_predicted_coords(new_unknown_coords)
@@ -222,13 +239,39 @@ class NodeManager:
         if ADD_UNKNOW_TO_GRAPH:
             if unknown_centers is not None:
                 # filtered_centers = self.filter_connected_unknown_centers(unknown_centers, map_info, regions_state)
+                score_arr = np.asarray(region_scores, dtype=float) if region_scores is not None else None
+
+                # 预先把预测点按区域分组，供"低分 Unobserved 区按密度决定质心"使用
+                pred_by_region = None
+                if UNKNOWN_CENTROID_DENSITY_FILTER and len(raw_predicted_coords) > 0:
+                    pred_by_region = defaultdict(int)
+                    for pc in raw_predicted_coords:
+                        try:
+                            pr, pcj = get_region_index_from_point(map_info, pc, block_size_in_cells=BLOCK_SIZE_IN_CELLS)
+                        except Exception:
+                            continue
+                        pred_by_region[(pr, pcj)] += 1
+
                 for center in unknown_centers:
+                    if pred_by_region is not None:
+                        try:
+                            r_idx, c_idx = get_region_index_from_point(map_info, center, block_size_in_cells=BLOCK_SIZE_IN_CELLS)
+                        except Exception:
+                            r_idx, c_idx = None, None
+                        high_score = (
+                            score_arr is not None and r_idx is not None
+                            and 0 <= r_idx < score_arr.shape[0] and 0 <= c_idx < score_arr.shape[1]
+                            and score_arr[r_idx, c_idx] >= REGION_SCORE_THRESHOLD
+                        )
+                        if not high_score and pred_by_region.get((r_idx, c_idx), 0) < UNKNOWN_CENTROID_MIN_PRED:
+                            # 论文 §IV-B.2：低分 Unobserved 区且预测点不够密集 → 丢弃该质心
+                            continue
                     center_tuple = tuple(center)
                     node = self.check_node_exist_in_dict(center_tuple)
-                    if node is None:           
+                    if node is None:
                         node = self.add_node_to_dict_unknown(center_tuple, frontiers, map_info,robot_location)
                     else:
-                        node = node.data           
+                        node = node.data
                     all_node_list.append(node)
       
 
@@ -541,7 +584,19 @@ class Node:
                     observable_frontiers.add((point[0], point[1]))
             
             self.utility = len(observable_frontiers)
-            if (
+            if ENABLE_UTILITY_EQ5:
+                # 论文 Eq.(5): u(v) = min(Fm(v), F(v) * (1 + Nu(v)/Num(v)))
+                F = self.utility
+                radius = self.utility_range
+                count = 0
+                if new_unknown_coords is not None and len(new_unknown_coords) > 0:
+                    for pred_coord in new_unknown_coords:
+                        if np.linalg.norm(np.array(pred_coord) - self.coords) <= radius:
+                            count += 1
+                Num = max(1.0, unknown_area_in_range(self.coords, updating_map_info, radius) / (NODE_RESOLUTION ** 2))
+                Fm = max(1, int(2 * np.pi * radius / FRONTIER_CELL_SIZE))
+                self.utility = min(Fm, F * (1.0 + count / Num))
+            elif (
                 self.utility > 0
                 and PRED_NODES_AFFECT_UTILITY
                 and new_unknown_coords is not None
@@ -640,7 +695,19 @@ class Node:
                 self.observable_frontiers.add((point[0], point[1]))
 
         self.utility = len(self.observable_frontiers)
-        if (
+        if ENABLE_UTILITY_EQ5:
+            # 论文 Eq.(5): u(v) = min(Fm(v), F(v) * (1 + Nu(v)/Num(v)))
+            F = self.utility
+            radius = self.utility_range
+            count = 0
+            if new_unknown_coords is not None and len(new_unknown_coords) > 0:
+                for pred_coord in new_unknown_coords:
+                    if np.linalg.norm(np.array(pred_coord) - self.coords) <= radius:
+                        count += 1
+            Num = max(1.0, unknown_area_in_range(self.coords, updating_map_info, radius) / (NODE_RESOLUTION ** 2))
+            Fm = max(1, int(2 * np.pi * radius / FRONTIER_CELL_SIZE))
+            self.utility = min(Fm, F * (1.0 + count / Num))
+        elif (
             self.utility > 0
             and PRED_NODES_AFFECT_UTILITY
             and new_unknown_coords is not None

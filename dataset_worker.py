@@ -332,7 +332,7 @@ class DatasetWorker:
 
     def plot_real(self, step):
         frontiers = getattr(self.env, "global_frontiers", None)  
-        self.regions, self.regions_state, self.unknown_centers, self.confident_state = get_map_into_regions(
+        self.regions, self.regions_state, self.unknown_centers, self.confident_state, self.region_scores = get_map_into_regions(
             self.env.belief_info,
             self.env.robot_locations[0],
             block_size_in_cells=BLOCK_SIZE_IN_CELLS,

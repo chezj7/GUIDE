@@ -234,6 +234,28 @@ def compute_frontier_allowed_blocks_edgeaware_fast(frontiers, map_info, block_si
 from parameter import *
 # from ... import compute_frontier_allowed_blocks_edgeaware_fast
 
+def unknown_area_in_range(coords, map_info, radius):
+    """返回以 coords 为圆心、radius 为半径的圆内 UNKNOWN 栅格的总面积（平方米）。"""
+    H, W = map_info.map.shape
+    cs = map_info.cell_size
+    cx = (coords[0] - map_info.map_origin_x) / cs
+    cy = (coords[1] - map_info.map_origin_y) / cs
+    r_cells = radius / cs
+
+    x0 = max(int(floor(cx - r_cells)), 0)
+    x1 = min(int(ceil(cx + r_cells)) + 1, W)
+    y0 = max(int(floor(cy - r_cells)), 0)
+    y1 = min(int(ceil(cy + r_cells)) + 1, H)
+    if x1 <= x0 or y1 <= y0:
+        return 0.0
+
+    sub = map_info.map[y0:y1, x0:x1]
+    ys, xs = np.ogrid[y0:y1, x0:x1]
+    mask = (xs - cx) ** 2 + (ys - cy) ** 2 <= r_cells ** 2
+    unknown_cells = np.sum((sub == UNKNOWN) & mask)
+    return float(unknown_cells) * (cs ** 2)
+
+
 def get_map_into_regions(
     map_info,
     location,
@@ -246,6 +268,24 @@ def get_map_into_regions(
     n_rows, n_cols = y_len // block_size_in_cells, x_len // block_size_in_cells
 
     regions, region_states, region_confidence, unknown_centers = [], [], [], []
+    region_scores = np.zeros((n_rows, n_cols), dtype=float)
+    need_region_score = ENABLE_REGION_SCORE or REGION_SCORE_FILTER_PRED
+
+    # frontier 数组与"含 frontier 的 block"集合（用于 Eq.(3) 与 Boundary 判定）
+    if need_region_score and frontiers is not None and len(frontiers) > 0:
+        frontier_arr = np.asarray(list(frontiers), dtype=np.float32).reshape(-1, 2)
+    else:
+        frontier_arr = np.empty((0, 2), dtype=np.float32)
+
+    frontier_block_set = set()
+    if need_region_score and frontier_arr.shape[0] > 0:
+        fcx = np.floor((frontier_arr[:, 0] - map_info.map_origin_x) / map_info.cell_size).astype(np.int32)
+        fcy = np.floor((frontier_arr[:, 1] - map_info.map_origin_y) / map_info.cell_size).astype(np.int32)
+        valid = (fcx >= 0) & (fcx < x_len) & (fcy >= 0) & (fcy < y_len)
+        if np.any(valid):
+            fr = fcy[valid] // block_size_in_cells
+            fc = fcx[valid] // block_size_in_cells
+            frontier_block_set = set(zip(fr.tolist(), fc.tolist()))
 
     # 机器人周围置信
     cx, cy = get_cell_position_from_coords(location, map_info)
@@ -268,6 +308,34 @@ def get_map_into_regions(
             x0, x1 = j * block_size_in_cells, min((j + 1) * block_size_in_cells, x_len)
             block = map_array[y0:y1, x0:x1]
             row_regions.append(block)
+
+            if need_region_score:
+                has_free = bool(np.any(block == FREE))
+                has_occupied = bool(np.any(block == OCCUPIED))
+                has_frontier = (i, j) in frontier_block_set
+                if has_frontier:
+                    label = 'boundary'
+                elif has_free or has_occupied:
+                    label = 'explored'
+                else:
+                    label = 'unobserved'
+
+                if label in ('boundary', 'unobserved'):
+                    score_center = get_coords_from_cell_position(
+                        ((x0 + x1) // 2, (y0 + y1) // 2), map_info)
+                    dr = float(np.linalg.norm(
+                        np.asarray(score_center, dtype=float) - np.asarray(location, dtype=float)))
+                    if frontier_arr.shape[0] > 0:
+                        d = np.linalg.norm(frontier_arr - np.asarray(score_center, dtype=np.float32), axis=1)
+                        z = max(1, min(int(REGION_SCORE_Z), d.shape[0]))
+                        df = float(np.mean(np.partition(d, z - 1)[:z]))
+                    else:
+                        df = np.inf
+                    score = 0.0
+                    if np.isfinite(df):
+                        score += REGION_SCORE_OMEGA_F / max(df, 1e-6)
+                    score += REGION_SCORE_OMEGA_R / max(dr, 1e-6)
+                    region_scores[i, j] = score
 
             in_window   = (x0 >= x_rng[0] and x1 <= x_rng[1] and y0 >= y_rng[0] and y1 <= y_rng[1])
             in_frontier = (frontier_mask is not None) and frontier_mask[i, j]
@@ -299,7 +367,7 @@ def get_map_into_regions(
         region_states.append(row_states)
         region_confidence.append(row_conf)
 
-    return regions, region_states, unknown_centers, region_confidence
+    return regions, region_states, unknown_centers, region_confidence, region_scores
 def compute_node_grid_anchor(map_info, node_res):
     ax = np.ceil(map_info.map_origin_x / node_res) * node_res
     ay = np.ceil(map_info.map_origin_y / node_res) * node_res
