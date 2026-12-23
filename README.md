@@ -11,7 +11,7 @@
 <sup>†</sup> Corresponding Author
 
 [![arXiv](https://img.shields.io/badge/arXiv-2509.19916-b31b1b.svg)](https://arxiv.org/abs/2509.19916)
-![ICRA](https://img.shields.io/badge/ICRA-2026-blue.svg)
+[![ICRA](https://img.shields.io/badge/ICRA-2026-blue.svg)(https://ieeexplore.ieee.org/abstract/document/11696780)]
 [![video](https://img.shields.io/badge/video-youtobe-333333.svg)](https://youtu.be/9uocwNIdUkU?feature=shared)
 
 </div>
@@ -28,7 +28,7 @@ This work has been accepted by the **IEEE International Conference on Robotics a
    <img src="demo/pipeline.png" width="720"/>
 </p>
 
-**Paper link:** https://arxiv.org/abs/2509.19916
+**Paper link:** https://ieeexplore.ieee.org/abstract/document/11696780
 
 ---
 
@@ -152,11 +152,13 @@ If you find this work useful, please consider citing us:
 + GUIDE: A Diffusion-Based Autonomous Robot Exploration Framework Using Global Graph Inference
 
 ```bibtex
-@article{che2025guide,
-  title={GUIDE: A Diffusion-Based Autonomous Robot Exploration Framework Using Global Graph Inference},
+@inproceedings{che2026guide,
+  title={GUIDE: A diffusion-based autonomous robot exploration framework using global graph inference},
   author={Che, Zijun and Zhang, Yinghong and Liang, Shengyi and Zhou, Boyu and Ma, Jun and Zhou, Jinni},
-  journal={arXiv preprint arXiv:2509.19916},
-  year={2025}
+  booktitle={2026 IEEE International Conference on Robotics and Automation (ICRA)},
+  pages={17350--17357},
+  year={2026},
+  organization={IEEE}
 }
 ```
 
