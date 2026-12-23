@@ -179,7 +179,6 @@ class Agent:
         current_index = self.current_index
         edge_mask = self.adjacent_matrix
         if ENCODER_INCLUDE_PRED_EDGES:
-            # 论文 §IV-C：让预测/未知节点(type=2)的假设连边进入 Transformer attention
             edge_mask = np.where(edge_mask == 2, 0, edge_mask)
         current_edge = self.neighbor_indices
         n_node = node_coords.shape[0]
@@ -294,7 +293,6 @@ class Agent:
         current_index = self.current_index
         edge_mask = self.adjacent_matrix
         if ENCODER_INCLUDE_PRED_EDGES:
-            # 论文 §IV-C：让预测/未知节点(type=2)的假设连边进入 Transformer attention
             edge_mask = np.where(edge_mask == 2, 0, edge_mask)
         current_edge = self.neighbor_indices
         n_node = node_coords.shape[0]

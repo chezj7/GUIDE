@@ -43,24 +43,18 @@ ADD_UNKNOW_TO_GRAPH = True
 UTILITY_SCALE_MAX = 2.0              # utility 最大放大倍数（<= 这个倍率）
 UTILITY_SCALE_BASE_COUNT = 10        # 预测节点数到多少时达到最大放大倍数
 
-# ===== 论文 §IV 方法开关（全部 False = 原始行为） =====
-# 2) 区域评分 Eq.(3): r(g) = ωf/df + ωr/dr
 ENABLE_REGION_SCORE = False
 REGION_SCORE_OMEGA_F = 1.0
 REGION_SCORE_OMEGA_R = 1.0
-REGION_SCORE_Z = 5                   # df 取质心到最近 Z 个 frontier 的平均距离
+REGION_SCORE_Z = 5
 
-# 3) 用区域评分替代二值 confident_state 来保留/丢弃预测节点 Vp
 REGION_SCORE_FILTER_PRED = False
-REGION_SCORE_THRESHOLD = 0.1         # score >= 阈值视为高分区
+REGION_SCORE_THRESHOLD = 0.1
 
-# 4) 低分 Unobserved 区域：预测点足够密集才加入质心，否则丢弃
 UNKNOWN_CENTROID_DENSITY_FILTER = False
-UNKNOWN_CENTROID_MIN_PRED = 3        # 区域内预测节点数 >= 该值才加入质心
+UNKNOWN_CENTROID_MIN_PRED = 3
 
-# 5) 效用 Eq.(5): u = min(Fm, F*(1 + Nu/Num))；且 v∈Vu 时 u=0
 ENABLE_UTILITY_EQ5 = False
 
-# 10) 让 type=2 的预测/未知节点连边进入 Transformer attention
 ENCODER_INCLUDE_PRED_EDGES = False
 

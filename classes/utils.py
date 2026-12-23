@@ -271,7 +271,6 @@ def get_map_into_regions(
     region_scores = np.zeros((n_rows, n_cols), dtype=float)
     need_region_score = ENABLE_REGION_SCORE or REGION_SCORE_FILTER_PRED
 
-    # frontier 数组与"含 frontier 的 block"集合（用于 Eq.(3) 与 Boundary 判定）
     if need_region_score and frontiers is not None and len(frontiers) > 0:
         frontier_arr = np.asarray(list(frontiers), dtype=np.float32).reshape(-1, 2)
     else:
